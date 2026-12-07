@@ -1,625 +1,118 @@
-
-/* =====================================
-   AFTER HOURS - GAME MECHANICS
-===================================== */
-
-
-/* =====================================
-   GAME VARIABLES
-===================================== */
-
-const gameDuration = 180;
-
-let timeRemaining = gameDuration;
-
-let gameActive = false;
-
-let gameDeadline = 0;
-
-let timerInterval;
-
-let messageTimeout;
-
-let lastGuardPenalty = -Infinity;
-
-let collectedPaintings = [];
-
-
-// Set to false before final submission
-
-const developmentMode = true;
-
-
-/* =====================================
-   START GAME
-===================================== */
-
-function startGame() {
-
-    if (targetPaintings.length !== 3) {
-
-        showMessage("Artwork has not finished loading.");
-
-        return;
-    }
-
-    if (gameActive) {
-        return;
-    }
-
-    clearInterval(timerInterval);
-
-    timeRemaining = gameDuration;
-
-    gameDeadline =
-        performance.now() + gameDuration * 1000;
-
-    collectedPaintings = [];
-
-    lastGuardPenalty = -Infinity;
-
-    gameActive = true;
-
-
-    // Hide menu screens
-
-    document.getElementById("start-screen")
-        .classList.add("hidden");
-
-    document.getElementById("victory-screen")
-        .classList.add("hidden");
-
-    document.getElementById("defeat-screen")
-        .classList.add("hidden");
-
-
-    // Display gameplay interface
-
-    document.getElementById("hud")
-        .classList.remove("hidden");
-
-    document.getElementById("crosshair")
-        .classList.remove("hidden");
-
-    document.getElementById("target-checklist")
-        .classList.remove("hidden");
-
-
-    // Development controls
-
-    if (developmentMode) {
-
-        document.getElementById("test-controls")
-            .classList.remove("hidden");
-    }
-
-
-    // Reset visual effects
-
-    document.getElementById("guard-warning")
-        .classList.remove("active");
-
-    updateHUD();
-
-    updateChecklist();
-
-    showMessage("Find the three assigned paintings.");
-
-
-    // Notify the 3D environment that gameplay has started
-
-    document.dispatchEvent(
-        new CustomEvent("game:start", {
-            detail: {
-                artwork: shuffleArtwork(artworkCollection),
-                targets: [...targetPaintings]
-            }
-        })
-    );
-
-
-    // Begin countdown
-
-    timerInterval = setInterval(function() {
-
-        if (!gameActive) {
-            return;
-        }
-
-        if (!syncTimer()) {
-
-            endGame(false);
-
-            return;
-        }
-
-        updateHUD();
-
-    }, 100);
-}
-
-
-/* =====================================
-   SYNCHRONIZE COUNTDOWN
-===================================== */
-
-function syncTimer() {
-
-    const remainingMilliseconds =
-        gameDeadline - performance.now();
-
-    timeRemaining = Math.max(
-        0,
-        Math.ceil(remainingMilliseconds / 1000)
-    );
-
-    return remainingMilliseconds > 0;
-}
-
-
-/* =====================================
-   UPDATE HEADS-UP DISPLAY
-===================================== */
-
-function updateHUD() {
-
-    const minutes = Math.floor(
-        timeRemaining / 60
-    );
-
-    const seconds = timeRemaining % 60;
-
-
-    // Update countdown
-
-    document.getElementById("timer").textContent =
-        minutes + ":" +
-        String(seconds).padStart(2, "0");
-
-
-    // Update collection progress
-
-    document.getElementById("progress").textContent =
-        collectedPaintings.length + "/3";
-
-
-    // Change timer color
-
-    if (timeRemaining <= 30) {
-
-        document.getElementById("timer")
-            .style.color = "#e65c5c";
-
-    } else {
-
-        document.getElementById("timer")
-            .style.color = "#e9d6ad";
-    }
-
-    updateTimerBar();
-
-    updateDarkness();
-}
-
-
-/* =====================================
-   COUNTDOWN PROGRESS BAR
-===================================== */
-
-function updateTimerBar() {
-
-    const percentage =
-        (timeRemaining / gameDuration) * 100;
-
-    const bar =
-        document.getElementById("timer-fill");
-
-    bar.style.width = percentage + "%";
-
-
-    if (timeRemaining <= 30) {
-
-        bar.style.background = "#e65c5c";
-
-    } else if (timeRemaining <= 60) {
-
-        bar.style.background = "#d78a45";
-
-    } else {
-
-        bar.style.background = "#c5a776";
-    }
-}
-
-
-/* =====================================
-   GRADUAL DARKNESS
-===================================== */
-
-function updateDarkness() {
-
-    const remainingRatio =
-        timeRemaining / gameDuration;
-
-    const darknessLevel =
-        1 - Math.pow(remainingRatio, 0.7);
-
-    document.getElementById("darkness")
-        .style.opacity = darknessLevel;
-}
-
-
-/* =====================================
-   COLLECT PAINTING
-===================================== */
-
-function collectPainting(paintingID) {
-
-    if (!gameActive) {
-        return false;
-    }
-
-
-    // Prevent collection after time expires
-
-    if (!syncTimer()) {
-
-        endGame(false);
-
-        return false;
-    }
-
-
-    // Check whether this is a target
-
-    if (!targetPaintings.includes(paintingID)) {
-
-        showMessage(
-            "This is not an assigned painting."
-        );
-
-        return false;
-    }
-
-
-    // Prevent duplicate collection
-
-    if (collectedPaintings.includes(paintingID)) {
-
-        showMessage(
-            "You already collected this painting."
-        );
-
-        return false;
-    }
-
-
-    // Register painting
-
-    collectedPaintings.push(paintingID);
-
-    const art = getArtwork(paintingID);
-
-    showMessage(
-        "Painting collected: " + art.title
-    );
-
-    updateChecklist();
-
-    updateHUD();
-
-
-    // Notify the 3D environment
-
-    document.dispatchEvent(
-        new CustomEvent("game:collect", {
-            detail: {
-                id: paintingID,
-                count: collectedPaintings.length
-            }
-        })
-    );
-
-
-    // Check victory condition
-
-    if (collectedPaintings.length === 3) {
-
-        endGame(true);
-    }
-
-    return true;
-}
-
-
-/* =====================================
-   SECURITY GUARD PENALTY
-===================================== */
-
-function guardPenalty() {
-
-    if (!gameActive) {
-        return false;
-    }
-
-    if (!syncTimer()) {
-
-        endGame(false);
-
-        return false;
-    }
-
-    const now = performance.now();
-
-
-    // Prevent repeated penalties every frame
-
-    if (now - lastGuardPenalty < 5000) {
-        return false;
-    }
-
-    lastGuardPenalty = now;
-
-
-    // Deduct ten seconds
-
-    gameDeadline -= 10000;
-
-    const timeLeft = syncTimer();
-
-    flashGuardWarning();
-
-    showMessage("Guard spotted you! -10 seconds");
-
-    updateHUD();
-
-
-    // Check whether penalty caused defeat
-
-    if (!timeLeft) {
-
-        endGame(false);
-    }
-
-    return true;
-}
-
-
-/* =====================================
-   SECURITY GUARD WARNING ANIMATION
-===================================== */
-
-function flashGuardWarning() {
-
-    const warning =
-        document.getElementById("guard-warning");
-
-    warning.classList.remove("active");
-
-    // Restart the CSS animation
-
-    void warning.offsetWidth;
-
-    warning.classList.add("active");
-}
-
-
-/* =====================================
-   TEMPORARY GAME NOTIFICATIONS
-===================================== */
-
-function showMessage(text) {
-
-    clearTimeout(messageTimeout);
-
-    document.getElementById("message")
-        .textContent = text;
-
-    messageTimeout = setTimeout(function() {
-
-        document.getElementById("message")
-            .textContent = "";
-
-    }, 2500);
-}
-
-
-/* =====================================
-   END GAME
-===================================== */
-
-function endGame(victory) {
-
-    if (!gameActive) {
-        return;
-    }
-
-    gameActive = false;
-
-    clearInterval(timerInterval);
-
-    clearTimeout(messageTimeout);
-
-    if (!victory) {
-        timeRemaining = 0;
-    }
-
-    updateHUD();
-
-
-    // Hide gameplay interface
-
-    document.getElementById("hud")
-        .classList.add("hidden");
-
-    document.getElementById("test-controls")
-        .classList.add("hidden");
-
-    document.getElementById("crosshair")
-        .classList.add("hidden");
-
-    document.getElementById("target-checklist")
-        .classList.add("hidden");
-
-    document.getElementById("guard-warning")
-        .classList.remove("active");
-
-    document.getElementById("message")
-        .textContent = "";
-
-
-    // Release mouse pointer
-
-    if (document.pointerLockElement) {
-
-        document.exitPointerLock();
-    }
-
-
-    // Victory
-
-    if (victory) {
-
-        renderPaintings("victory-paintings");
-
-        document.getElementById("victory-stats")
-            .textContent =
-                timeRemaining + " seconds remaining";
-
-        document.getElementById("victory-screen")
-            .classList.remove("hidden");
-
-
-    // Defeat
-
-    } else {
-
-        document.getElementById("darkness")
-            .style.opacity = 1;
-
-        document.getElementById("defeat-stats")
-            .textContent =
-                collectedPaintings.length +
-                " of 3 paintings collected";
-
-        document.getElementById("defeat-screen")
-            .classList.remove("hidden");
-    }
-
-
-    // Notify other game components
-
-    document.dispatchEvent(
-        new CustomEvent("game:end", {
-            detail: {
-                victory: victory,
-                timeRemaining: timeRemaining,
-                collected: [...collectedPaintings]
-            }
-        })
-    );
-
-    showInteractionPrompt(false);
-}
-
-
-/* =====================================
-   RESTART GAME
-===================================== */
-
-function restartGame() {
-
-    clearInterval(timerInterval);
-
-    clearTimeout(messageTimeout);
-
-    gameActive = false;
-
-    timeRemaining = gameDuration;
-
-    gameDeadline = 0;
-
-    collectedPaintings = [];
-
-    lastGuardPenalty = -Infinity;
-
-
-    // Hide gameplay and end screens
-
-    const elementsToHide = [
-        "victory-screen",
-        "defeat-screen",
-        "hud",
-        "crosshair",
-        "target-checklist",
-        "test-controls"
+function createGalleryPlayer({ camera, canvas, walls }) {
+    // The gallery sets the camera at the starting position before calling this.
+    camera.rotation.reorder("YXZ");
+    const spawn = camera.position.clone();
+    const startingRotation = camera.rotation.clone();
+
+    const keys = new Set();
+    const movementKeys = [
+        "KeyW", "KeyA", "KeyS", "KeyD",
+        "ArrowUp", "ArrowLeft", "ArrowDown", "ArrowRight"
     ];
 
-    elementsToHide.forEach(id => {
+    const speed = 3.5;
+    const radius = 0.25;
+    const sensitivity = 0.002;
+    let active = false;
 
-        document.getElementById(id)
-            .classList.add("hidden");
+    function hasControl() {
+        return active && document.pointerLockElement === canvas;
+    }
+
+    function captureMouse() {
+        if (active && !document.pointerLockElement) {
+            const request = canvas.requestPointerLock();
+            request?.catch(() => {
+                // The player can click the gallery to try again.
+            });
+        }
+    }
+
+    function resetPosition() {
+        keys.clear();
+        camera.position.copy(spawn);
+        camera.rotation.copy(startingRotation);
+    }
+
+    document.addEventListener("game:start", () => {
+        resetPosition();
+        active = true;
+        captureMouse();
     });
 
+    document.addEventListener("game:end", () => {
+        active = false;
+        keys.clear();
+    });
 
-    // Reset visual effects
+    document.addEventListener("game:restart", () => {
+        active = false;
+        resetPosition();
+    });
 
-    document.getElementById("guard-warning")
-        .classList.remove("active");
+    canvas.addEventListener("click", captureMouse);
+    window.addEventListener("blur", () => keys.clear());
+    document.addEventListener("pointerlockchange", () => keys.clear());
 
-    document.getElementById("message")
-        .textContent = "";
+    window.addEventListener("keydown", event => {
+        if (hasControl() && movementKeys.includes(event.code)) {
+            event.preventDefault();
+            keys.add(event.code);
+        }
+    });
 
+    window.addEventListener("keyup", event => keys.delete(event.code));
 
-    // Select new target paintings
+    document.addEventListener("mousemove", event => {
+        if (!hasControl()) return;
 
-    selectTargets();
+        camera.rotation.y -= event.movementX * sensitivity;
+        camera.rotation.x -= event.movementY * sensitivity;
 
-    updateHUD();
+        const limit = Math.PI / 2 - 0.01;
+        camera.rotation.x = Math.max(-limit, Math.min(limit, camera.rotation.x));
+    });
 
-    updateChecklist();
+    function hitsWall(x, z) {
+        return walls.some(wall => {
+            // Find the closest point on this wall to the player's center.
+            const gapX = Math.max(Math.abs(x - wall.x) - wall.width / 2, 0);
+            const gapZ = Math.max(Math.abs(z - wall.z) - wall.depth / 2, 0);
+            return gapX * gapX + gapZ * gapZ < radius * radius;
+        });
+    }
 
+    function update(seconds) {
+        if (!hasControl() || !(seconds > 0)) return;
 
-    // Return to start screen
+        const forward = Number(keys.has("KeyW") || keys.has("ArrowUp"))
+                      - Number(keys.has("KeyS") || keys.has("ArrowDown"));
+        const right = Number(keys.has("KeyD") || keys.has("ArrowRight"))
+                    - Number(keys.has("KeyA") || keys.has("ArrowLeft"));
 
-    document.getElementById("start-screen")
-        .classList.remove("hidden");
+        const inputLength = Math.hypot(forward, right);
+        if (inputLength === 0) return;
 
+        const distance = speed * Math.min(seconds, 0.1);
+        const yaw = camera.rotation.y;
+        const dx = (right * Math.cos(yaw) - forward * Math.sin(yaw))
+                 * distance / inputLength;
+        const dz = (-right * Math.sin(yaw) - forward * Math.cos(yaw))
+                 * distance / inputLength;
 
-    // Notify the 3D environment to reset
+        // Small steps prevent skipping thin walls. Checking X and Z
+        // separately lets the player slide along a wall.
+        const steps = Math.ceil(distance / (radius / 2));
+        const position = camera.position;
 
-    document.dispatchEvent(
-        new CustomEvent("game:restart")
-    );
+        for (let i = 0; i < steps; i++) {
+            const nextX = position.x + dx / steps;
+            if (!hitsWall(nextX, position.z)) position.x = nextX;
 
-    showInteractionPrompt(false);
+            const nextZ = position.z + dz / steps;
+            if (!hitsWall(position.x, nextZ)) position.z = nextZ;
+        }
+    }
+
+    return { update };
 }
-
-function showInteractionPrompt(visible) {
-
-    const prompt = document.getElementById(
-        "interaction-prompt"
-    );
-
-    prompt.classList.toggle(
-        "hidden",
-        !visible || !gameActive
-    );
-}
-
-
-/* =====================================
-   INITIALIZE GAME
-===================================== */
-
-loadArtwork().catch(error => {
-
-    console.error(error);
-
-    document.getElementById("start-paintings")
-        .textContent =
-            "Unable to load artwork. Please refresh the page.";
-
-    document.getElementById("start-button")
-        .disabled = true;
-});
