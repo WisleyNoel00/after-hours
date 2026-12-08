@@ -13,41 +13,29 @@ let targetPaintings = [];
 
 async function loadArtwork() {
 
-    const params = new URLSearchParams({
-        q: "collection:brooklynmuseum AND mediatype:image",
-        rows: "50",
-        output: "json"
-    });
-
-    params.append("fl[]", "identifier");
-    params.append("fl[]", "title");
-
     const response = await fetch(
-        "https://archive.org/advancedsearch.php?" + params
+        "assets/artwork/collection.json"
     );
 
     if (!response.ok) {
-        throw new Error("Unable to load museum artwork.");
+        throw new Error("Unable to load local artwork.");
     }
 
     const data = await response.json();
 
-    artworkCollection = data.response.docs
-        .filter(art => art.identifier && art.title)
-        .slice(0, 12)
-        .map(art => ({
+    artworkCollection = data.map(art => ({
 
-            id: art.identifier,
+        id: art.identifier,
 
-            title: art.title,
+        title: art.title,
 
-            image: "https://archive.org/services/img/"
-                + art.identifier,
+        image: "assets/artwork/" +
+            art.identifier + ".jpg",
 
-            url: "https://archive.org/details/"
-                + art.identifier
+        url: "https://archive.org/details/" +
+            art.identifier
 
-        }));
+    }));
 
     if (artworkCollection.length < 12) {
         throw new Error("Not enough artwork returned.");
@@ -60,7 +48,6 @@ async function loadArtwork() {
     document.getElementById("start-button")
         .disabled = false;
 }
-
 
 /* =====================================
    RANDOMIZE ARTWORK
