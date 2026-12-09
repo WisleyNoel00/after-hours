@@ -27,7 +27,7 @@ let collectedPaintings = [];
 
 // Set to false before final submission
 
-const developmentMode = true;
+const developmentMode = false;
 
 
 /* =====================================
