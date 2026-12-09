@@ -493,14 +493,12 @@ function createLight(x, z) {
    CONNECT PLAYER MOVEMENT
 ===================================== */
 
+const playerObstacles = walls.slice();
+
 const galleryPlayer = createGalleryPlayer({
-
     camera: camera,
-
     canvas: renderer.domElement,
-
-    walls: walls
-
+    walls: playerObstacles
 });
 
 

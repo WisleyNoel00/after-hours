@@ -539,5 +539,16 @@ createMuseumSculpture(21, -46);
 
 createMuseumPlant(25, -35);
 
+for (const piece of museumFurniture.children) {
+    const bounds = new THREE.Box3().setFromObject(piece);
+
+    playerObstacles.push({
+        x: (bounds.min.x + bounds.max.x) / 2,
+        z: (bounds.min.z + bounds.max.z) / 2,
+        width: bounds.max.x - bounds.min.x,
+        depth: bounds.max.z - bounds.min.z
+    });
+}
+
 
 console.log("Museum furniture successfully loaded.");
